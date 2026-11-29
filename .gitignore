@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env
+# Raw YouTube API v3 dump (regenerated via scripts/fetch_youtube_official.py)
+data/youtube_official.json
