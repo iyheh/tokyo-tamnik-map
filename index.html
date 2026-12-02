@@ -6,7 +6,10 @@
   <title>공간 탐닉 · 도쿄 맛집 루트 가이드</title>
   <meta name="description" content="유튜버 공간 탐닉 도쿄 재생목록 330편 공식 YouTube API 분석 — 센소지·하라주쿠·신주쿠·네리마 해리포터 스튜디오 동선 맛집 지도 및 비교표" />
   <meta name="theme-color" content="#f8f7f4" id="meta-theme-color" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2318181b'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' dominant-baseline='middle' font-size='36'%3E%F0%9F%8D%9C%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./assets/leaflet.css" />
   <script src="./assets/tailwindcss.min.js"></script>
+  <script src="./assets/leaflet.js"></script>
   <script>
     if (window.tailwind) {
       window.tailwind.config = { darkMode: 'class' };
@@ -62,16 +65,198 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Leaflet real-map container & dark mode tile adaptation */
     .map-canvas-wrap {
       position: relative;
       overflow: hidden;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      cursor: grab;
+      isolation: isolate;
+      z-index: 0;
     }
-    .map-canvas-wrap.dragging { cursor: grabbing; }
-    .pin-group { cursor: pointer; transition: transform 120ms ease; }
+    #leaflet-map {
+      position: relative;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+      background: #eae6df;
+      font-family: inherit;
+    }
+    .map-overlay-ui {
+      z-index: 20;
+    }
+    .map-glass {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    html.dark .map-glass {
+      background: rgba(26, 30, 37, 0.94);
+    }
+    html.dark #leaflet-map {
+      background: #181c22;
+    }
+    html.dark #leaflet-map .leaflet-tile-pane {
+      filter: invert(0.92) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.85);
+    }
+    #leaflet-map .leaflet-control-attribution {
+      background: rgba(255, 255, 255, 0.84) !important;
+      color: #57534e !important;
+      font-size: 10px !important;
+      line-height: 1.3 !important;
+      padding: 2px 6px !important;
+      border-radius: 6px !important;
+      margin: 8px !important;
+      border: 1px solid rgba(224, 221, 213, 0.85);
+      backdrop-filter: blur(4px);
+    }
+    html.dark #leaflet-map .leaflet-control-attribution {
+      background: rgba(26, 30, 37, 0.86) !important;
+      color: #a1a1aa !important;
+      border-color: rgba(51, 57, 70, 0.85);
+    }
+    #leaflet-map .leaflet-control-attribution a {
+      color: inherit !important;
+      text-decoration: underline;
+    }
+
+    /* Custom Leaflet restaurant & hub divIcon markers */
+    .tamnik-div-icon {
+      background: transparent;
+      border: none;
+    }
+    .tamnik-pin-wrap {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .tamnik-pin-dot {
+      position: relative;
+      border-radius: 9999px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+      transition: transform 120ms ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    html.dark .tamnik-pin-dot {
+      border-color: #111317;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.72);
+    }
+    .tamnik-pin-wrap:hover .tamnik-pin-dot {
+      transform: scale(1.18);
+    }
+    .tamnik-pin-halo {
+      position: absolute;
+      border-radius: 9999px;
+      pointer-events: none;
+      animation: tamnik-pulse 1.8s ease-out infinite;
+    }
+    .tamnik-pin-saved {
+      position: absolute;
+      border-radius: 9999px;
+      border: 2.2px solid #f59e0b;
+      pointer-events: none;
+    }
+    .tamnik-pin-hof-core {
+      width: 4.5px;
+      height: 4.5px;
+      border-radius: 9999px;
+      background: #ffffff;
+    }
+    .tamnik-pin-label {
+      position: absolute;
+      bottom: calc(100% - 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.2;
+      padding: 2px 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #18181b;
+      border: 1px solid rgba(24, 24, 27, 0.14);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+      pointer-events: none;
+    }
+    html.dark .tamnik-pin-label {
+      background: rgba(26, 30, 37, 0.95);
+      color: #f4f4f5;
+      border-color: rgba(244, 244, 245, 0.2);
+    }
+    .tamnik-pin-label.is-sel {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: transparent;
+      z-index: 2;
+    }
+    .tamnik-hub-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.2;
+      white-space: nowrap;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34);
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+      transition: transform 120ms ease;
+    }
+    .tamnik-hub-pill:hover {
+      transform: translate(-50%, -50%) scale(1.06);
+    }
+    .tamnik-user-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.24), 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    @keyframes tamnik-pulse {
+      0% { transform: scale(0.9); opacity: 0.45; }
+      70% { transform: scale(1.55); opacity: 0; }
+      100% { transform: scale(1.55); opacity: 0; }
+    }
+
+    /* Custom Leaflet Tooltip matching theme tokens */
+    .leaflet-tooltip.tamnik-tooltip {
+      background: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+      font-size: 12px;
+      line-height: 1.4;
+      white-space: normal;
+      max-width: 250px;
+    }
+    .leaflet-tooltip-top.tamnik-tooltip::before {
+      border-top-color: var(--border);
+    }
+    .leaflet-tooltip.tamnik-station-tip {
+      background: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+    }
+
     .table-row-hover:hover { background: var(--accent); }
     .table-row-hover:hover .sticky-col { background: var(--accent); }
     .sticky-col {
@@ -305,46 +490,53 @@
       <!-- Map Column -->
       <div class="lg:col-span-7 xl:col-span-8 rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
         <!-- Map Top Controls -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 border-b border-[var(--card-border)] text-xs">
-          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap">
-            <span class="hidden sm:inline font-semibold text-[var(--foreground)] shrink-0">거점 이동:</span>
-            <button data-focus="tokyo" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">도쿄 전체</button>
-            <button data-focus="sensoji" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">🏮 센소지</button>
-            <button data-focus="harajuku" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">🎀 하라주쿠</button>
-            <button data-focus="shinjuku" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">🏙️ 신주쿠</button>
-            <button data-focus="nerima" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">⚡ 해리포터</button>
-          </div>
-          <div class="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-            <div class="flex items-center gap-3">
-              <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[var(--muted-foreground)]">
-                <input id="chk-rails" type="checkbox" checked class="accent-[var(--primary)] w-3.5 h-3.5" />
-                <span>전철 노선</span>
-              </label>
-              <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[var(--muted-foreground)]">
-                <input id="chk-route" type="checkbox" checked class="accent-[var(--primary)] w-3.5 h-3.5" />
-                <span>루트선</span>
-              </label>
+        <div class="flex flex-col gap-1.5 px-2.5 sm:px-3 py-2 border-b border-[var(--card-border)] text-xs">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap">
+              <span class="hidden sm:inline font-semibold text-[var(--foreground)] shrink-0">거점 이동:</span>
+              <button data-focus="tokyo" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">도쿄 전체</button>
+              <button data-focus="sensoji" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">🏮 센소지</button>
+              <button data-focus="harajuku" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">🎀 하라주쿠</button>
+              <button data-focus="shinjuku" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">🏙️ 신주쿠</button>
+              <button data-focus="nerima" type="button" class="focus-btn shrink-0 px-2.5 py-1.5 sm:py-0.5 rounded-lg sm:rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--accent)] font-medium cursor-pointer">⚡ 해리포터</button>
             </div>
-            <span class="sm:hidden text-xs text-[var(--muted-foreground)]">두 손가락 확대·핀 탭</span>
+            <div class="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
+              <!-- Free No-API-Key Map Style Switcher -->
+              <div class="inline-flex rounded-lg bg-[var(--background)] border border-[var(--border)] p-0.5 shrink-0" role="group" aria-label="지도 스타일 선택">
+                <button data-mapstyle="esri" type="button" class="mapstyle-btn px-2 py-1 sm:py-0.5 rounded-md font-semibold cursor-pointer transition">도로·건물</button>
+                <button data-mapstyle="osm" type="button" class="mapstyle-btn px-2 py-1 sm:py-0.5 rounded-md font-semibold cursor-pointer transition">OSM 상세</button>
+                <button data-mapstyle="gsi" type="button" class="mapstyle-btn px-2 py-1 sm:py-0.5 rounded-md font-semibold cursor-pointer transition">일본 지도</button>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[var(--muted-foreground)]">
+                  <input id="chk-rails" type="checkbox" checked class="accent-[var(--primary)] w-3.5 h-3.5" />
+                  <span>전철</span>
+                </label>
+                <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[var(--muted-foreground)]">
+                  <input id="chk-route" type="checkbox" checked class="accent-[var(--primary)] w-3.5 h-3.5" />
+                  <span>루트선</span>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Interactive SVG Map -->
-        <div id="map-wrap" class="map-canvas-wrap w-full h-[50svh] min-h-[290px] max-h-[410px] sm:h-[520px] sm:max-h-none lg:h-[600px]">
-          <svg id="tokyo-svg" class="w-full h-full block" viewBox="0 0 900 620" preserveAspectRatio="xMidYMid slice"></svg>
-          <!-- Hover Tooltip (Desktop hover only) -->
-          <div id="map-tooltip" class="hidden pointer-events-none absolute z-20 max-w-[260px] rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg px-2.5 py-2 text-xs"></div>
-          <!-- Floating Touch-Friendly Zoom Controls (Bottom Right) -->
-          <div class="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
+        <!-- Interactive Real Street & Building Map (Leaflet) -->
+        <div id="map-wrap" class="map-canvas-wrap w-full h-[52svh] min-h-[300px] max-h-[430px] sm:h-[520px] sm:max-h-none lg:h-[600px]">
+          <div id="leaflet-map"></div>
+          <!-- Floating Touch-Friendly Map Controls (Bottom Right) -->
+          <div class="map-overlay-ui absolute bottom-3 right-3 flex flex-col gap-1.5">
+            <button id="btn-locate" type="button" aria-label="내 현재 위치 보기" title="내 현재 위치 (GPS)"
+              class="map-glass w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg border border-[var(--border)] text-[var(--foreground)] text-base sm:text-sm font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">📍</button>
             <button id="btn-zoom-in" type="button" aria-label="지도 확대" title="확대"
-              class="w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-lg sm:text-base font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">+</button>
+              class="map-glass w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg border border-[var(--border)] text-[var(--foreground)] text-lg sm:text-base font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">+</button>
             <button id="btn-zoom-out" type="button" aria-label="지도 축소" title="축소"
-              class="w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-lg sm:text-base font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">−</button>
-            <button id="btn-zoom-reset" type="button" aria-label="도쿄 전체 보기" title="도쿄 전체 보기"
-              class="w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-sm font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">⌖</button>
+              class="map-glass w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg border border-[var(--border)] text-[var(--foreground)] text-lg sm:text-base font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">−</button>
+            <button id="btn-zoom-reset" type="button" aria-label="도쿄 전체 보기" title="현재 구역 / 도쿄 전체 보기"
+              class="map-glass w-10 h-10 sm:w-8 sm:h-8 rounded-xl sm:rounded-lg border border-[var(--border)] text-[var(--foreground)] text-sm font-bold shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--accent)] active:scale-95 transition">⌖</button>
           </div>
           <!-- Desktop Map Legend Overlay (Bottom Left on sm+) -->
-          <div class="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1.5 rounded-lg bg-[var(--card)]/90 border border-[var(--border)] text-xs backdrop-blur-sm">
+          <div class="map-overlay-ui map-glass hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 absolute bottom-2.5 left-2.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs shadow-sm">
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>족보·재방문</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>또먹고싶은·호평</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-lime-600 ring-2 ring-lime-300 inline-block"></span>말차</span>
@@ -352,7 +544,7 @@
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>실망</span>
           </div>
           <!-- Rail Legend Overlay (Top Right on sm+) -->
-          <div id="rail-legend" class="hidden sm:flex flex-col gap-0.5 absolute top-2.5 right-2.5 z-10 px-2.5 py-1.5 rounded-lg bg-[var(--card)]/90 border border-[var(--border)] text-xs backdrop-blur-sm">
+          <div id="rail-legend" class="map-overlay-ui map-glass hidden sm:flex flex-col gap-0.5 absolute top-2.5 right-2.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs shadow-sm">
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-[#7CB342] inline-block"></span>야마노테선</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-[#F39700] inline-block"></span>긴자선 (센소지↔긴자↔시부야)</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-[#C2185B] inline-block"></span>오에도선 (신주쿠↔해리포터)</span>
@@ -361,7 +553,7 @@
         </div>
 
         <!-- Mobile Compact Pin Legend Bar (below map canvas so pins are never covered) -->
-        <div class="sm:hidden flex items-center gap-3 overflow-x-auto no-scrollbar px-3 py-2 border-t border-[var(--card-border)] bg-[var(--background)]/60 text-xs whitespace-nowrap">
+        <div class="sm:hidden flex items-center gap-3 overflow-x-auto no-scrollbar px-3 py-2 border-t border-[var(--card-border)] bg-[var(--background)] text-xs whitespace-nowrap">
           <span class="inline-flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>족보·재방문</span>
           <span class="inline-flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>호평</span>
           <span class="inline-flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-full bg-lime-600 ring-2 ring-lime-300 inline-block"></span>말차</span>
@@ -384,7 +576,7 @@
 
     <!-- VIEW 2: SORTABLE TABLE VIEW -->
     <section id="view-table" class="hidden rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
-      <div class="sm:hidden px-3 py-1.5 border-b border-[var(--card-border)] bg-[var(--background)]/70 text-xs text-[var(--muted-foreground)] flex items-center justify-between">
+      <div class="sm:hidden px-3 py-1.5 border-b border-[var(--card-border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)] flex items-center justify-between">
         <span>← 좌우로 밀어 전체 항목 비교</span>
         <span>행 탭 → 상세</span>
       </div>
@@ -418,7 +610,7 @@
     </div>
 
     <!-- Detail Bottom Sheet / Modal -->
-    <div id="detail-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="detail-modal" class="hidden fixed inset-0 z-[1200] modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="w-full sm:max-w-xl max-h-[90svh] sm:max-h-[88vh] rounded-t-2xl sm:rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl flex flex-col overflow-hidden">
         <!-- Mobile drag handle -->
         <div class="sm:hidden pt-2 pb-0.5 flex justify-center shrink-0">
@@ -435,7 +627,7 @@
 
     <!-- Mobile Fixed Bottom Navigation Bar -->
     <nav id="mobile-bottom-nav" aria-label="모바일 하단 메뉴"
-      class="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--card)]/95 backdrop-blur-md border-t border-[var(--border)] safe-bottom pt-1.5 px-2 grid grid-cols-4 gap-1 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+      class="map-glass sm:hidden fixed bottom-0 inset-x-0 z-[1100] border-t border-[var(--border)] safe-bottom pt-1.5 px-2 grid grid-cols-4 gap-1 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
       <button data-mnav="map" type="button" class="mnav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition">
         <span class="text-base leading-none">🗺️</span><span>지도</span>
       </button>
@@ -452,7 +644,7 @@
     </nav>
 
     <!-- Toast -->
-    <div id="toast" class="hidden fixed bottom-20 sm:bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-4 z-50 px-4 py-2.5 rounded-xl bg-[var(--foreground)] text-[var(--background)] text-xs font-semibold shadow-lg whitespace-nowrap"></div>
+    <div id="toast" class="hidden fixed bottom-20 sm:bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-4 z-[1300] px-4 py-2.5 rounded-xl bg-[var(--foreground)] text-[var(--background)] text-xs font-semibold shadow-lg whitespace-nowrap"></div>
   </div>
 
   <script>
@@ -539,6 +731,15 @@
         if (msc) msc.textContent = savedIds.size;
       }
 
+      const MAP_STYLE_KEY = 'space_tamnik_tokyo_mapstyle_v1';
+      let initialMapStyle = 'esri';
+      try {
+        const savedStyle = localStorage.getItem(MAP_STYLE_KEY);
+        if (savedStyle === 'esri' || savedStyle === 'osm' || savedStyle === 'gsi') {
+          initialMapStyle = savedStyle;
+        }
+      } catch (_) {}
+
       const state = {
         zone: 'tokyo_all',
         view: 'map',
@@ -553,10 +754,7 @@
         selectedId: null,
         showRails: true,
         showRoute: true,
-        // Map viewport (center lat/lng & zoom scale)
-        mapCenterLat: 35.694,
-        mapCenterLng: 139.726,
-        mapZoom: 1.0,
+        mapStyle: initialMapStyle,
       };
 
       const ZONE_DEFS = [
@@ -571,14 +769,14 @@
       ];
 
       const ZONE_FOCUS = {
-        tokyo: { lat: 35.694, lng: 139.726, zoom: 1.0 },
-        tokyo_all: { lat: 35.694, lng: 139.726, zoom: 1.0 },
-        sensoji: { lat: 35.713, lng: 139.795, zoom: 2.7 },
-        harajuku: { lat: 35.667, lng: 139.705, zoom: 2.6 },
-        shinjuku: { lat: 35.692, lng: 139.706, zoom: 2.7 },
-        nerima: { lat: 35.724, lng: 139.672, zoom: 1.55 },
-        corridor: { lat: 35.669, lng: 139.748, zoom: 1.85 },
-        suburb: { lat: 35.62, lng: 139.67, zoom: 0.42 },
+        tokyo: { lat: 35.694, lng: 139.726, zoom: 12 },
+        tokyo_all: { lat: 35.694, lng: 139.726, zoom: 12 },
+        sensoji: { lat: 35.7132, lng: 139.7962, zoom: 15 },
+        harajuku: { lat: 35.6668, lng: 139.7042, zoom: 15 },
+        shinjuku: { lat: 35.6915, lng: 139.7022, zoom: 15 },
+        nerima: { lat: 35.7295, lng: 139.676, zoom: 13 },
+        corridor: { lat: 35.672, lng: 139.756, zoom: 13 },
+        suburb: { lat: 35.58, lng: 139.65, zoom: 10 },
       };
 
       // Helpers
@@ -747,113 +945,191 @@
         }).join('');
       }
 
-      // Projection: equirectangular tuned for Tokyo latitude (35.69°N -> cos = 0.8122)
-      const SVG_W = 900, SVG_H = 620;
+      // Real interactive street & building map (Leaflet 1.9.4 + 3 free no-API-key tile providers)
       const COS_LAT = Math.cos((35.69 * Math.PI) / 180);
-      const BASE_DEG_LAT = 0.145; // vertical span at zoom 1.0
+      const TILE_PROVIDERS = {
+        esri: {
+          label: '도로·건물 (Esri)',
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+          options: { maxNativeZoom: 18, maxZoom: 19, attribution: '© Esri, Increment P' },
+        },
+        osm: {
+          label: 'OSM 상세',
+          url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          options: { maxNativeZoom: 19, maxZoom: 19, attribution: '© OpenStreetMap' },
+        },
+        gsi: {
+          label: '일본 국토지리원',
+          url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+          options: { maxNativeZoom: 18, maxZoom: 19, attribution: '国土地理院 (GSI)' },
+        },
+      };
 
-      function project(lat, lng) {
-        const degLat = BASE_DEG_LAT / state.mapZoom;
-        const pxPerDegLat = SVG_H / degLat;
-        const pxPerDegLng = pxPerDegLat * COS_LAT;
-        const x = SVG_W / 2 + (lng - state.mapCenterLng) * pxPerDegLng;
-        const y = SVG_H / 2 - (lat - state.mapCenterLat) * pxPerDegLat;
-        return [x, y];
+      let leafletMap = null;
+      let activeTileLayer = null;
+      let railLayerGroup = null;
+      let routeLayerGroup = null;
+      let userLocLayerGroup = null;
+      let venueLayerGroup = null;
+      let hubLayerGroup = null;
+      let offlineNotified = false;
+      let invalidateTimer = null;
+
+      function scheduleMapInvalidate() {
+        if (!leafletMap) return;
+        requestAnimationFrame(() => { if (leafletMap) leafletMap.invalidateSize(); });
+        clearTimeout(invalidateTimer);
+        invalidateTimer = setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 90);
       }
 
-      function mapPalette() {
-        const isLight = document.documentElement.classList.contains('light');
-        if (isLight) {
-          return {
-            land: '#f5f2eb',
-            water: '#d4e6f5',
-            river: '#93c5fd',
-            park: '#d9ebd3',
-            parkStroke: '#a7cf9c',
-            grid: 'rgba(100,116,139,0.12)',
-            label: '#334155',
-            labelMuted: '#64748b',
-            halo: '#f5f2eb',
-            routeLine: '#0f172a',
-            pinStroke: '#ffffff',
-          };
+      function setMapStyle(styleKey, notify) {
+        const cfg = TILE_PROVIDERS[styleKey] || TILE_PROVIDERS.esri;
+        const resolved = TILE_PROVIDERS[styleKey] ? styleKey : 'esri';
+        state.mapStyle = resolved;
+        try { localStorage.setItem(MAP_STYLE_KEY, resolved); } catch (_) {}
+
+        if (leafletMap && typeof window.L !== 'undefined') {
+          if (activeTileLayer) {
+            leafletMap.removeLayer(activeTileLayer);
+            activeTileLayer = null;
+          }
+          activeTileLayer = L.tileLayer(cfg.url, cfg.options);
+          activeTileLayer.on('tileerror', () => {
+            if (!offlineNotified && navigator.onLine === false) {
+              offlineNotified = true;
+              showToast('오프라인 상태: 배경 타일만 제한되며 핀·노선·리스트는 정상 작동합니다.');
+            }
+          });
+          activeTileLayer.addTo(leafletMap);
         }
-        return {
-          land: '#181c22',
-          water: '#132236',
-          river: '#254a73',
-          park: '#1b2e23',
-          parkStroke: '#2a4a37',
-          grid: 'rgba(148,163,184,0.08)',
-          label: '#e2e8f0',
-          labelMuted: '#94a3b8',
-          halo: '#181c22',
-          routeLine: '#f8fafc',
-          pinStroke: '#0f172a',
-        };
+
+        syncFilterUI();
+        if (notify) showToast(`지도 스타일: ${cfg.label}`);
       }
 
-      function polyPath(coords, closed) {
-        return coords.map((pt, i) => {
-          const [x, y] = project(pt[0], pt[1]);
-          return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
-        }).join(' ') + (closed ? ' Z' : '');
+      function ensureMap() {
+        if (leafletMap) return leafletMap;
+        if (typeof window.L === 'undefined') return null;
+
+        leafletMap = L.map('leaflet-map', {
+          zoomControl: false,
+          attributionControl: false,
+          tapTolerance: 18,
+          minZoom: 9,
+          maxZoom: 19,
+          center: [ZONE_FOCUS.tokyo.lat, ZONE_FOCUS.tokyo.lng],
+          zoom: ZONE_FOCUS.tokyo.zoom,
+        });
+
+        L.control.attribution({ position: 'topleft', prefix: false }).addTo(leafletMap);
+
+        railLayerGroup = L.layerGroup().addTo(leafletMap);
+        routeLayerGroup = L.layerGroup().addTo(leafletMap);
+        userLocLayerGroup = L.layerGroup().addTo(leafletMap);
+        venueLayerGroup = L.layerGroup().addTo(leafletMap);
+        hubLayerGroup = L.layerGroup().addTo(leafletMap);
+
+        setMapStyle(state.mapStyle, false);
+
+        // Render 4 primary Tokyo trip hub landmark pills
+        const hubMeta = [
+          { key: 'sensoji', icon: '🏮', label: '센소지', color: '#dc2626' },
+          { key: 'harajuku', icon: '🎀', label: '하라주쿠', color: '#db2777' },
+          { key: 'shinjuku', icon: '🏙️', label: '신주쿠', color: '#2563eb' },
+          { key: 'nerima', icon: '⚡', label: '해리포터', color: '#0d9488' },
+        ];
+        hubMeta.forEach((hm) => {
+          const h = HUBS[hm.key];
+          if (!h) return;
+          const icon = L.divIcon({
+            className: 'tamnik-div-icon',
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+            html: `<div class="tamnik-hub-pill" style="background:${hm.color}"><span>${hm.icon}</span><span>${hm.label}</span></div>`,
+          });
+          const marker = L.marker([h.lat, h.lng], { icon, zIndexOffset: 900 });
+          marker.on('click', () => {
+            state.zone = hm.key;
+            prevNonSavedZone = hm.key;
+            state.selectedId = null;
+            focusZone(hm.key, true);
+            render();
+          });
+          hubLayerGroup.addLayer(marker);
+        });
+
+        leafletMap.on('zoomend', () => {
+          if (state.view === 'map') renderMapOverlays(currentVenues);
+        });
+
+        return leafletMap;
       }
 
       function renderMap(venues) {
-        const svg = document.getElementById('tokyo-svg');
-        const pal = mapPalette();
-        const parts = [];
+        if (!ensureMap()) return;
+        renderMapOverlays(venues);
+      }
 
-        // Background land
-        parts.push(`<rect x="0" y="0" width="${SVG_W}" height="${SVG_H}" fill="${pal.land}" />`);
+      function renderMapOverlays(venues) {
+        if (!leafletMap) return;
+        const zoom = leafletMap.getZoom();
+        const isDark = document.documentElement.classList.contains('dark');
+        const isTouchView = window.innerWidth < 640;
+        const canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
 
-        // Subtle lat/lng reference grid
-        for (let la = 35.3; la <= 35.9; la += 0.025) {
-          const [, y] = project(la, state.mapCenterLng);
-          if (y >= -10 && y <= SVG_H + 10) parts.push(`<line x1="0" y1="${y.toFixed(1)}" x2="${SVG_W}" y2="${y.toFixed(1)}" stroke="${pal.grid}" stroke-width="1" />`);
-        }
-        for (let ln = 139.2; ln <= 140.1; ln += 0.03) {
-          const [x] = project(state.mapCenterLat, ln);
-          if (x >= -10 && x <= SVG_W + 10) parts.push(`<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${SVG_H}" stroke="${pal.grid}" stroke-width="1" />`);
-        }
+        // Sync desktop rail legend visibility
+        const railLegend = document.getElementById('rail-legend');
+        if (railLegend) railLegend.style.display = state.showRails ? '' : 'none';
 
-        // Tokyo Bay
-        parts.push(`<path d="${polyPath(GEO.tokyoBay, true)}" fill="${pal.water}" />`);
-        // Rivers
-        parts.push(`<path d="${polyPath(GEO.sumidaRiver, false)}" fill="none" stroke="${pal.river}" stroke-width="${(4.5 * Math.sqrt(state.mapZoom)).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" />`);
-        parts.push(`<path d="${polyPath(GEO.arakawaRiver, false)}" fill="none" stroke="${pal.river}" stroke-width="${(6 * Math.sqrt(state.mapZoom)).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />`);
-
-        // Parks
-        GEO.parks.forEach((pk) => {
-          parts.push(`<path d="${polyPath(pk.coords, true)}" fill="${pal.park}" stroke="${pal.parkStroke}" stroke-width="1" />`);
-        });
-
-        // Rail Lines
-        if (state.showRails) {
+        // 1. Tokyo Rail Lines Overlay
+        railLayerGroup.clearLayers();
+        if (state.showRails && GEO && GEO.railLines) {
+          const casingColor = isDark ? '#111317' : '#ffffff';
           GEO.railLines.forEach((line) => {
             const pts = line.stations.map((s) => [s[1], s[2]]);
-            parts.push(`<path d="${polyPath(pts, line.closed)}" fill="none" stroke="${line.color}" stroke-width="${(2.3 * Math.min(state.mapZoom, 1.5)).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.72" />`);
-            if (state.mapZoom >= 1.35) {
+            if (line.closed && pts.length) pts.push(pts[0]);
+            L.polyline(pts, {
+              color: casingColor,
+              weight: 5,
+              opacity: 0.65,
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false,
+            }).addTo(railLayerGroup);
+            L.polyline(pts, {
+              color: line.color,
+              weight: 3,
+              opacity: 0.85,
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false,
+            }).addTo(railLayerGroup);
+
+            if (zoom >= 14) {
+              const shortLine = line.name.split(' (')[0];
               line.stations.forEach((st) => {
-                const [sx, sy] = project(st[1], st[2]);
-                if (sx > -20 && sx < SVG_W + 20 && sy > -20 && sy < SVG_H + 20) {
-                  parts.push(`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="2.8" fill="${pal.pinStroke}" stroke="${line.color}" stroke-width="1.5" />`);
+                const cm = L.circleMarker([st[1], st[2]], {
+                  radius: 4,
+                  color: line.color,
+                  weight: 2,
+                  fillColor: casingColor,
+                  fillOpacity: 1,
+                });
+                if (canHover) {
+                  cm.bindTooltip(`${esc(st[0])}역 · ${esc(shortLine)}`, {
+                    className: 'tamnik-station-tip',
+                    direction: 'top',
+                    offset: [0, -6],
+                  });
                 }
+                cm.addTo(railLayerGroup);
               });
             }
           });
         }
 
-        // Area Labels
-        GEO.areaLabels.forEach((lb) => {
-          if (!lb.major && state.mapZoom < 1.15) return;
-          const [lx, ly] = project(lb.lat, lb.lng);
-          if (lx < -50 || lx > SVG_W + 50 || ly < -20 || ly > SVG_H + 20) return;
-          parts.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="${lb.major ? '700' : '500'}" fill="${lb.major ? pal.label : pal.labelMuted}" stroke="${pal.halo}" stroke-width="3.5" paint-order="stroke" opacity="${lb.major ? '0.88' : '0.72'}">${esc(lb.name)}</text>`);
-        });
-
-        // User's 4-Hub Trip Route Line (Senso-ji -> Harajuku -> Shinjuku -> Harry Potter Studio)
+        // 2. User's 4-Hub Trip Route Line (Senso-ji -> Harajuku -> Shinjuku -> Harry Potter Studio)
+        routeLayerGroup.clearLayers();
         if (state.showRoute) {
           const routePts = [
             [HUBS.sensoji.lat, HUBS.sensoji.lng],
@@ -861,82 +1137,98 @@
             [HUBS.shinjuku.lat, HUBS.shinjuku.lng],
             [HUBS.nerima.lat, HUBS.nerima.lng],
           ];
-          parts.push(`<path d="${polyPath(routePts, false)}" fill="none" stroke="${pal.routeLine}" stroke-width="2" stroke-dasharray="6 5" opacity="0.38" />`);
+          L.polyline(routePts, {
+            color: isDark ? '#111317' : '#ffffff',
+            weight: 5,
+            opacity: 0.65,
+            interactive: false,
+          }).addTo(routeLayerGroup);
+          L.polyline(routePts, {
+            color: isDark ? '#f8fafc' : '#18181b',
+            weight: 2.5,
+            dashArray: '7 6',
+            opacity: 0.72,
+            interactive: false,
+          }).addTo(routeLayerGroup);
         }
 
-        // Spread overlapping restaurant pins gently in screen space so every pin is clickable
+        // 3. Restaurant Pins (gentle spiral offset only for co-located stores in same building)
+        venueLayerGroup.clearLayers();
         const placed = [];
-        const pinCoords = venues.map((v) => {
-          let [x, y] = project(v.lat, v.lng);
+        const pinItems = venues.map((v) => {
+          let lat = v.lat;
+          let lng = v.lng;
           let tries = 0;
-          while (tries < 14 && placed.some((p) => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 78)) {
+          while (
+            tries < 12 &&
+            placed.some((p) => {
+              const dLat = p[0] - lat;
+              const dLng = (p[1] - lng) * COS_LAT;
+              return dLat * dLat + dLng * dLng < 0.00016 * 0.00016;
+            })
+          ) {
             const angle = tries * 2.39996;
-            const rad = 5 + tries * 1.4;
-            x += Math.cos(angle) * rad;
-            y += Math.sin(angle) * rad;
+            const rad = 0.00015 + tries * 0.000045;
+            lat = v.lat + Math.sin(angle) * rad;
+            lng = v.lng + (Math.cos(angle) * rad) / COS_LAT;
             tries++;
           }
-          placed.push([x, y]);
-          return { v, x, y };
+          placed.push([lat, lng]);
+          return { v, lat, lng };
         });
 
-        // Render restaurant pins (selected & HOF on top!)
-        pinCoords.sort((a, b) => {
-          if (a.v.id === state.selectedId) return 1;
-          if (b.v.id === state.selectedId) return -1;
-          return (a.v.isHof ? 1 : 0) - (b.v.isHof ? 1 : 0);
-        });
-
-        const isTouchView = window.innerWidth < 640;
-        pinCoords.forEach(({ v, x, y }) => {
-          if (x < -25 || x > SVG_W + 25 || y < -25 || y > SVG_H + 25) return;
+        pinItems.forEach(({ v, lat, lng }) => {
           const isSel = v.id === state.selectedId;
           const isSaved = savedIds.has(v.id);
           const fill = pinFill(v);
-          const baseR = isTouchView ? 7.2 : 5.6;
-          const hofR = isTouchView ? 8.8 : 7;
-          const r = isSel ? (isTouchView ? 11.5 : 9.5) : (v.isHof || v.verdict === 'revisited' ? hofR : baseR);
+          const isStar = v.isHof || v.verdict === 'revisited';
+          const size = isSel
+            ? (isTouchView ? 22 : 19)
+            : (isStar ? (isTouchView ? 17 : 15) : (isTouchView ? 14 : 12));
+          const showLabel = isSel || (zoom >= 15 && isStar) || zoom >= 17;
+          const shortN = v.storeName.length > 15 ? v.storeName.slice(0, 14) + '…' : v.storeName;
 
-          parts.push(`<g class="pin-group" data-vid="${esc(v.id)}">`);
-          parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${isTouchView ? '18' : '12'}" fill="transparent" />`);
+          let html = '<div class="tamnik-pin-wrap">';
           if (isSel) {
-            parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${fill}" opacity="0.26" />`);
+            html += `<span class="tamnik-pin-halo" style="width:${size + 14}px;height:${size + 14}px;background:${fill};"></span>`;
           }
           if (isSaved) {
-            parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r + 3).toFixed(1)}" fill="none" stroke="#f59e0b" stroke-width="2" />`);
+            html += `<span class="tamnik-pin-saved" style="width:${size + 7}px;height:${size + 7}px;"></span>`;
           }
-          parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" stroke="${pal.pinStroke}" stroke-width="${isSel ? '2.4' : '1.6'}" />`);
-          if (v.isHof) {
-            parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="#ffffff" />`);
+          html += `<span class="tamnik-pin-dot" style="width:${size}px;height:${size}px;background:${fill};">${v.isHof ? '<span class="tamnik-pin-hof-core"></span>' : ''}</span>`;
+          if (showLabel) {
+            html += `<span class="tamnik-pin-label${isSel ? ' is-sel' : ''}">${esc(shortN)}</span>`;
           }
-          if (isSel || (state.mapZoom >= 2.2 && (v.isHof || v.verdict === 'revisited'))) {
-            const shortN = v.storeName.length > 14 ? v.storeName.slice(0, 13) + '…' : v.storeName;
-            parts.push(`<text x="${x.toFixed(1)}" y="${(y - r - 5).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${pal.label}" stroke="${pal.halo}" stroke-width="3.2" paint-order="stroke">${esc(shortN)}</text>`);
-          }
-          parts.push('</g>');
-        });
+          html += '</div>';
 
-        // 4 Primary Trip Hub Landmark Pins (always clearly legible on top)
-        const hubMeta = [
-          { key: 'sensoji', icon: '🏮', label: '센소지', color: '#dc2626' },
-          { key: 'harajuku', icon: '🎀', label: '하라주쿠', color: '#db2777' },
-          { key: 'shinjuku', icon: '🏙️', label: '신주쿠', color: '#2563eb' },
-          { key: 'nerima', icon: '⚡', label: '해리포터 스튜디오', color: '#0d9488' },
-        ];
-        hubMeta.forEach((hm) => {
-          const h = HUBS[hm.key];
-          const [hx, hy] = project(h.lat, h.lng);
-          if (hx < -60 || hx > SVG_W + 60 || hy < -30 || hy > SVG_H + 30) return;
-          parts.push(`
-            <g class="hub-pin cursor-pointer" data-hub="${hm.key}">
-              <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="12" fill="${hm.color}" stroke="#ffffff" stroke-width="2.2" />
-              <text x="${hx.toFixed(1)}" y="${(hy + 4.5).toFixed(1)}" text-anchor="middle" font-size="12">${hm.icon}</text>
-              <text x="${hx.toFixed(1)}" y="${(hy + 25).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="${hm.color}" stroke="${pal.halo}" stroke-width="3.8" paint-order="stroke">${hm.label}</text>
-            </g>
-          `);
-        });
+          const icon = L.divIcon({
+            className: 'tamnik-div-icon',
+            iconSize: [34, 34],
+            iconAnchor: [17, 17],
+            html,
+          });
+          const zOff = isSel ? 800 : (isStar ? 400 : 100);
+          const marker = L.marker([lat, lng], { icon, zIndexOffset: zOff });
 
-        svg.innerHTML = parts.join('');
+          marker.on('click', () => openDetail(v.id, true));
+
+          if (canHover) {
+            const tipHTML = `
+              <div class="font-bold text-[var(--foreground)]">${v.isHof ? '🏆 ' : ''}${esc(v.storeName)}</div>
+              <div class="text-[var(--muted-foreground)] mt-0.5">${esc(v.genre)} · ${esc(v.nearestHubName)} ${v.nearestKm.toFixed(1)}km</div>
+              <div class="flex flex-wrap gap-1 mt-1">${verdictBadgeHTML(v)} ${bgmBadgeHTML(v, false)}</div>
+              <div class="text-[var(--muted-foreground)] mt-1">여론 ${v.sentimentScore}% · 클릭하여 댓글·쇼츠 보기</div>
+            `;
+            marker.bindTooltip(tipHTML, {
+              className: 'tamnik-tooltip',
+              direction: 'top',
+              offset: [0, -14],
+              opacity: 1,
+            });
+          }
+
+          venueLayerGroup.addLayer(marker);
+        });
       }
 
       function buildDetailFooterHTML(v) {
@@ -1108,7 +1400,7 @@
                 ${bgmBadgeHTML(v, false)}
                 <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${esc(v.genre)}</span>
               </div>
-              <div class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] mt-2 pt-1.5 border-t border-[var(--card-border)]/70 tabular-nums">
+              <div class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] mt-2 pt-1.5 border-t border-[var(--card-border)] tabular-nums">
                 <span class="truncate">${esc(v.nearestHubName)} ${v.nearestKm.toFixed(1)}km · 여론 ${v.sentimentScore}%</span>
                 <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
                   <a href="${esc(v.youtubeUrl)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">▶ 쇼츠</a>
@@ -1186,7 +1478,7 @@
           const isSaved = savedIds.has(v.id);
           const bestC = v.topComments[0];
           return `
-            <article data-open="${esc(v.id)}" class="venue-item rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-col justify-between gap-2.5 hover:bg-[var(--accent)]/40 transition cursor-pointer">
+            <article data-open="${esc(v.id)}" class="venue-item rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-col justify-between gap-2.5 hover:bg-[var(--accent)] transition cursor-pointer">
               <div class="space-y-2">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
@@ -1239,13 +1531,17 @@
         if (!v) return;
         state.selectedId = vid;
         if (state.view === 'map' && window.innerWidth >= 1024) {
-          if (!fromMap) {
-            state.mapCenterLat = v.lat;
-            state.mapCenterLng = v.lng;
-            if (state.mapZoom < 1.8) state.mapZoom = 2.0;
+          if (!fromMap && ensureMap()) {
+            leafletMap.flyTo([v.lat, v.lng], Math.max(leafletMap.getZoom(), 16), { duration: 0.45 });
           }
           render();
         } else {
+          if (state.view === 'map' && leafletMap) {
+            if (!fromMap) {
+              leafletMap.flyTo([v.lat, v.lng], Math.max(leafletMap.getZoom(), 16), { duration: 0.4 });
+            }
+            renderMapOverlays(currentVenues);
+          }
           document.getElementById('modal-body').innerHTML = buildDetailHTML(v, true);
           document.getElementById('modal-footer').innerHTML = buildDetailFooterHTML(v);
           document.getElementById('detail-modal').classList.remove('hidden');
@@ -1258,6 +1554,12 @@
         document.querySelectorAll('.view-btn').forEach((btn) => {
           const on = btn.dataset.view === state.view;
           btn.className = 'view-btn text-xs px-2.5 py-1.5 rounded-md font-semibold cursor-pointer transition ' +
+            (on ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+        });
+        // Map Style Switcher
+        document.querySelectorAll('.mapstyle-btn').forEach((btn) => {
+          const on = btn.dataset.mapstyle === state.mapStyle;
+          btn.className = 'mapstyle-btn px-2 py-1 sm:py-0.5 rounded-md font-semibold cursor-pointer transition ' +
             (on ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
         });
         // Mobile Bottom Nav active state
@@ -1319,6 +1621,7 @@
           if (state.view === 'map') {
             renderMap(currentVenues);
             renderSidePanel(currentVenues);
+            scheduleMapInvalidate();
           } else if (state.view === 'table') {
             renderTable(currentVenues);
           } else {
@@ -1327,11 +1630,14 @@
         }
       }
 
-      function focusZone(key) {
+      function focusZone(key, animate) {
         const f = ZONE_FOCUS[key] || ZONE_FOCUS.tokyo;
-        state.mapCenterLat = f.lat;
-        state.mapCenterLng = f.lng;
-        state.mapZoom = f.zoom;
+        if (!ensureMap()) return;
+        if (animate === false) {
+          leafletMap.setView([f.lat, f.lng], f.zoom);
+        } else {
+          leafletMap.flyTo([f.lat, f.lng], f.zoom, { duration: 0.45 });
+        }
       }
 
       // Event bindings
@@ -1341,8 +1647,15 @@
         state.zone = btn.dataset.zone;
         if (state.zone !== 'saved') prevNonSavedZone = state.zone;
         state.selectedId = null;
-        if (ZONE_FOCUS[state.zone]) focusZone(state.zone);
         render();
+        if (state.view === 'map') {
+          if (ZONE_FOCUS[state.zone]) {
+            focusZone(state.zone, true);
+          } else if (state.zone === 'saved' && currentVenues.length > 0 && leafletMap) {
+            const bounds = L.latLngBounds(currentVenues.map((v) => [v.lat, v.lng]));
+            leafletMap.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
+          }
+        }
       });
 
       document.getElementById('btn-saved-tab').addEventListener('click', () => {
@@ -1350,6 +1663,10 @@
         state.zone = 'saved';
         state.selectedId = null;
         render();
+        if (state.view === 'map' && currentVenues.length > 0 && leafletMap) {
+          const bounds = L.latLngBounds(currentVenues.map((v) => [v.lat, v.lng]));
+          leafletMap.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
+        }
       });
 
       document.querySelectorAll('.view-btn').forEach((btn) => {
@@ -1563,160 +1880,79 @@
         showToast('찜 목록을 비웠습니다.');
       });
 
-      // Map Controls: Focus, Zoom, Single-Pointer Pan, Two-Finger Pinch Zoom, Pin Click
+      // Map Controls: Focus, Tile Style Switch, Rail/Route Toggles, Zoom, GPS Locate
       document.querySelectorAll('.focus-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          focusZone(btn.dataset.focus);
-          renderMap(currentVenues);
+          focusZone(btn.dataset.focus, true);
         });
       });
-      document.getElementById('chk-rails').addEventListener('change', (e) => { state.showRails = e.target.checked; renderMap(currentVenues); });
-      document.getElementById('chk-route').addEventListener('change', (e) => { state.showRoute = e.target.checked; renderMap(currentVenues); });
-      document.getElementById('btn-zoom-in').addEventListener('click', () => { state.mapZoom = Math.min(state.mapZoom * 1.4, 8); renderMap(currentVenues); });
-      document.getElementById('btn-zoom-out').addEventListener('click', () => { state.mapZoom = Math.max(state.mapZoom / 1.4, 0.35); renderMap(currentVenues); });
-      document.getElementById('btn-zoom-reset').addEventListener('click', () => { focusZone(ZONE_FOCUS[state.zone] ? state.zone : 'tokyo'); renderMap(currentVenues); });
-
-      const mapWrap = document.getElementById('map-wrap');
-      const svgEl = document.getElementById('tokyo-svg');
-      const tooltipEl = document.getElementById('map-tooltip');
-
-      const activePointers = new Map();
-      let dragging = false, moved = false, startX = 0, startY = 0, startLat = 0, startLng = 0;
-      let pinchStartDist = 0, pinchStartZoom = 1, pinchMidX = 0, pinchMidY = 0, pinchStartLat = 0, pinchStartLng = 0;
-
-      function pointerDist(a, b) {
-        return Math.hypot(a.x - b.x, a.y - b.y);
-      }
-
-      mapWrap.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('button')) return;
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (activePointers.size === 1) {
-          dragging = true;
-          moved = false;
-          startX = e.clientX;
-          startY = e.clientY;
-          startLat = state.mapCenterLat;
-          startLng = state.mapCenterLng;
-          mapWrap.classList.add('dragging');
-        } else if (activePointers.size === 2) {
-          const [p1, p2] = [...activePointers.values()];
-          dragging = false;
-          moved = true;
-          pinchStartDist = Math.max(10, pointerDist(p1, p2));
-          pinchStartZoom = state.mapZoom;
-          pinchMidX = (p1.x + p2.x) / 2;
-          pinchMidY = (p1.y + p2.y) / 2;
-          pinchStartLat = state.mapCenterLat;
-          pinchStartLng = state.mapCenterLng;
-          tooltipEl.classList.add('hidden');
-        }
+      document.querySelectorAll('.mapstyle-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setMapStyle(btn.dataset.mapstyle, true);
+        });
       });
-
-      window.addEventListener('pointermove', (e) => {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-        if (activePointers.size === 2) {
-          const [p1, p2] = [...activePointers.values()];
-          const dist = pointerDist(p1, p2);
-          const ratio = dist / (pinchStartDist || 1);
-          const nextZoom = Math.max(0.35, Math.min(8, pinchStartZoom * ratio));
-          const midX = (p1.x + p2.x) / 2;
-          const midY = (p1.y + p2.y) / 2;
-          const rect = svgEl.getBoundingClientRect();
-          const scaleY = SVG_H / (rect.height || 1);
-          const degLat = BASE_DEG_LAT / nextZoom;
-          const pxPerDegLat = SVG_H / degLat;
-          const pxPerDegLng = pxPerDegLat * COS_LAT;
-          state.mapZoom = nextZoom;
-          state.mapCenterLng = pinchStartLng - ((midX - pinchMidX) * scaleY) / pxPerDegLng;
-          state.mapCenterLat = pinchStartLat + ((midY - pinchMidY) * scaleY) / pxPerDegLat;
-          renderMap(currentVenues);
-          return;
-        }
-
-        if (!dragging) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
-        if (!moved) return;
-        const rect = svgEl.getBoundingClientRect();
-        const scaleY = SVG_H / (rect.height || 1);
-        const degLat = BASE_DEG_LAT / state.mapZoom;
-        const pxPerDegLat = SVG_H / degLat;
-        const pxPerDegLng = pxPerDegLat * COS_LAT;
-        state.mapCenterLng = startLng - (dx * scaleY) / pxPerDegLng;
-        state.mapCenterLat = startLat + (dy * scaleY) / pxPerDegLat;
+      document.getElementById('chk-rails').addEventListener('change', (e) => {
+        state.showRails = e.target.checked;
         renderMap(currentVenues);
       });
-
-      function endPointer(e) {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.delete(e.pointerId);
-        if (activePointers.size === 1) {
-          const [rem] = [...activePointers.values()];
-          dragging = true;
-          startX = rem.x;
-          startY = rem.y;
-          startLat = state.mapCenterLat;
-          startLng = state.mapCenterLng;
-        } else if (activePointers.size === 0) {
-          dragging = false;
-          mapWrap.classList.remove('dragging');
-        }
-      }
-      window.addEventListener('pointerup', endPointer);
-      window.addEventListener('pointercancel', endPointer);
-
-      mapWrap.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
-        state.mapZoom = Math.max(0.35, Math.min(8, state.mapZoom * factor));
+      document.getElementById('chk-route').addEventListener('change', (e) => {
+        state.showRoute = e.target.checked;
         renderMap(currentVenues);
-      }, { passive: false });
-
-      svgEl.addEventListener('click', (e) => {
-        if (moved) return;
-        const hubEl = e.target.closest('.hub-pin');
-        if (hubEl) {
-          const hk = hubEl.dataset.hub;
-          state.zone = hk;
-          state.selectedId = null;
-          focusZone(hk);
-          render();
+      });
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        if (ensureMap()) leafletMap.zoomIn();
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        if (ensureMap()) leafletMap.zoomOut();
+      });
+      document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+        focusZone(ZONE_FOCUS[state.zone] ? state.zone : 'tokyo', true);
+      });
+      document.getElementById('btn-locate').addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          showToast('이 브라우저에서는 위치 기능을 지원하지 않습니다.');
           return;
         }
-        const pinEl = e.target.closest('.pin-group');
-        if (pinEl) {
-          openDetail(pinEl.dataset.vid, true);
-        }
+        showToast('📍 현재 위치를 확인하는 중...');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!ensureMap()) return;
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            const acc = Math.min(pos.coords.accuracy || 50, 1500);
+            userLocLayerGroup.clearLayers();
+            L.circle([lat, lng], {
+              radius: acc,
+              color: '#2563eb',
+              weight: 1.5,
+              fillColor: '#3b82f6',
+              fillOpacity: 0.14,
+              interactive: false,
+            }).addTo(userLocLayerGroup);
+            const dotIcon = L.divIcon({
+              className: 'tamnik-div-icon',
+              iconSize: [16, 16],
+              iconAnchor: [8, 8],
+              html: '<div class="tamnik-user-dot"></div>',
+            });
+            L.marker([lat, lng], { icon: dotIcon, zIndexOffset: 950, interactive: false }).addTo(userLocLayerGroup);
+            leafletMap.flyTo([lat, lng], 16, { duration: 0.55 });
+            showToast('📍 내 현재 위치로 이동했습니다.');
+          },
+          (err) => {
+            if (err && err.code === 1) {
+              showToast('위치 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.');
+            } else {
+              showToast('현재 위치를 가져오지 못했습니다.');
+            }
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        );
       });
 
-      svgEl.addEventListener('mousemove', (e) => {
-        if (window.matchMedia && !window.matchMedia('(hover: hover)').matches) return;
-        if (dragging || activePointers.size > 0) { tooltipEl.classList.add('hidden'); return; }
-        const pinEl = e.target.closest('.pin-group');
-        if (!pinEl) { tooltipEl.classList.add('hidden'); return; }
-        const v = VENUES.find((x) => x.id === pinEl.dataset.vid);
-        if (!v) return;
-        tooltipEl.innerHTML = `
-          <div class="font-bold text-[var(--foreground)]">${v.isHof ? '🏆 ' : ''}${esc(v.storeName)}</div>
-          <div class="text-[var(--muted-foreground)] mt-0.5">${esc(v.genre)} · ${esc(v.nearestHubName)} ${v.nearestKm.toFixed(1)}km</div>
-          <div class="flex flex-wrap gap-1 mt-1">${verdictBadgeHTML(v)} ${bgmBadgeHTML(v, false)}</div>
-          <div class="text-[var(--muted-foreground)] mt-1">여론 ${v.sentimentScore}% · 클릭하여 댓글·쇼츠 보기</div>
-        `;
-        const rect = mapWrap.getBoundingClientRect();
-        let tx = e.clientX - rect.left + 12;
-        let ty = e.clientY - rect.top - 10;
-        if (tx + 250 > rect.width) tx = Math.max(8, tx - 265);
-        if (ty + 110 > rect.height) ty = Math.max(8, ty - 110);
-        tooltipEl.style.left = tx + 'px';
-        tooltipEl.style.top = ty + 'px';
-        tooltipEl.classList.remove('hidden');
+      window.addEventListener('resize', () => {
+        if (state.view === 'map') scheduleMapInvalidate();
       });
-
-      svgEl.addEventListener('mouseleave', () => tooltipEl.classList.add('hidden'));
 
       // Standalone light/dark theme toggle (default Light Mode)
       (function () {

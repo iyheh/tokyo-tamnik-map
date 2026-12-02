@@ -223,23 +223,20 @@ def make_standalone(html: str) -> str:
 def main():
     payload = build_payload()
 
+    with open(WORKSPACE_HTML, encoding="utf-8") as f:
+        ws_src = f.read()
+    updated_ws = make_standalone(inject_payload(ws_src, payload))
+    with open(WORKSPACE_HTML, "w", encoding="utf-8") as f:
+        f.write(updated_ws)
+    print(f"Injected {len(payload):,} chars JSON -> standalone {WORKSPACE_HTML}")
+
     if ARTIFACT_HTML and os.path.exists(ARTIFACT_HTML):
         with open(ARTIFACT_HTML, encoding="utf-8") as f:
             artifact_src = f.read()
         updated_artifact = inject_payload(artifact_src, payload)
         with open(ARTIFACT_HTML, "w", encoding="utf-8") as f:
             f.write(updated_artifact)
-        standalone_html = make_standalone(updated_artifact)
-        with open(WORKSPACE_HTML, "w", encoding="utf-8") as f:
-            f.write(standalone_html)
-        print(f"Injected {len(payload):,} chars JSON -> artifact & standalone {WORKSPACE_HTML}")
-    else:
-        with open(WORKSPACE_HTML, encoding="utf-8") as f:
-            ws_src = f.read()
-        updated_ws = make_standalone(inject_payload(ws_src, payload))
-        with open(WORKSPACE_HTML, "w", encoding="utf-8") as f:
-            f.write(updated_ws)
-        print(f"Injected {len(payload):,} chars JSON -> standalone {WORKSPACE_HTML}")
+        print(f"Injected {len(payload):,} chars JSON -> artifact {ARTIFACT_HTML}")
 
 
 if __name__ == "__main__":
