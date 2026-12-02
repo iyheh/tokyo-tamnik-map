@@ -1,5 +1,6 @@
 """Inject verified official Tokyo restaurant JSON into the standalone offline
-index.html guide (and optional ARTIFACT_HTML env target when building in devbox)."""
+index.html guide (default Light Mode + mobile-friendly theme-color sync) and
+optional ARTIFACT_HTML env target when building in devbox."""
 
 import json
 import os
@@ -15,15 +16,15 @@ WORKSPACE_HTML = os.path.join(BASE_DIR, "index.html")
 ARTIFACT_HTML = os.environ.get("ARTIFACT_HTML", "")
 
 STANDALONE_THEME_CSS = """    :root, html.light {
-      --background: #faf9f6;
+      --background: #f8f7f4;
       --foreground: #18181b;
       --card: #ffffff;
       --card-border: #eceae4;
-      --border: #dedbd2;
+      --border: #e0ddd5;
       --muted-foreground: #57534e;
-      --accent: #f3f1eb;
-      --primary: #1c1917;
-      --primary-foreground: #fafaf9;
+      --accent: #f2f0ea;
+      --primary: #18181b;
+      --primary-foreground: #ffffff;
       --placeholder: #a8a29e;
       color-scheme: light;
     }
@@ -40,7 +41,8 @@ STANDALONE_THEME_CSS = """    :root, html.light {
       --placeholder: #71717a;
       color-scheme: dark;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { overscroll-behavior-y: none; }
     body {
       background: var(--background);
       color: var(--foreground);
@@ -49,35 +51,43 @@ STANDALONE_THEME_CSS = """    :root, html.light {
       line-height: 1.5;
     }"""
 
-STANDALONE_THEME_INIT = """  <script src="./assets/tailwindcss.min.js"></script>
+STANDALONE_THEME_INIT = """  <meta name="theme-color" content="#f8f7f4" id="meta-theme-color" />
+  <script src="./assets/tailwindcss.min.js"></script>
   <script>
     if (window.tailwind) {
       window.tailwind.config = { darkMode: 'class' };
     }
     (function () {
-      var key = 'space_tamnik_tokyo_theme_v1';
+      var key = 'space_tamnik_tokyo_theme_v2';
       var saved = null;
       try { saved = localStorage.getItem(key); } catch (_) {}
-      var isDark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      // Default to crisp Light Mode unless user explicitly chose Dark Mode
+      var isDark = saved === 'dark';
       var root = document.documentElement;
       root.classList.remove('light', 'dark');
       root.classList.add(isDark ? 'dark' : 'light');
+      var meta = document.getElementById('meta-theme-color');
+      if (meta) meta.setAttribute('content', isDark ? '#111317' : '#f8f7f4');
     })();
   </script>"""
 
-STANDALONE_THEME_BTN = """        <button id="btn-theme" type="button" title="라이트/다크 테마 전환"
-          class="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--accent)] transition font-medium cursor-pointer">
-          🌓 테마
+STANDALONE_THEME_BTN = """        <button id="btn-theme" type="button" title="라이트/다크 테마 전환" aria-label="라이트/다크 테마 전환"
+          class="text-xs px-2.5 py-2 sm:py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--accent)] active:scale-95 transition font-medium cursor-pointer">
+          🌙
         </button>"""
 
-STANDALONE_THEME_BIND = """      // Standalone light/dark theme toggle
+STANDALONE_THEME_BIND = """      // Standalone light/dark theme toggle (default Light Mode)
       (function () {
         const themeBtn = document.getElementById('btn-theme');
         if (!themeBtn) return;
-        const THEME_KEY = 'space_tamnik_tokyo_theme_v1';
+        const THEME_KEY = 'space_tamnik_tokyo_theme_v2';
         function syncThemeBtn() {
           const isDark = document.documentElement.classList.contains('dark');
-          themeBtn.textContent = isDark ? '☀️ 라이트' : '🌙 다크';
+          themeBtn.innerHTML = isDark
+            ? '<span class="sm:hidden">☀️</span><span class="hidden sm:inline">☀️ 라이트</span>'
+            : '<span class="sm:hidden">🌙</span><span class="hidden sm:inline">🌙 다크</span>';
+          const meta = document.getElementById('meta-theme-color');
+          if (meta) meta.setAttribute('content', isDark ? '#111317' : '#f8f7f4');
         }
         syncThemeBtn();
         themeBtn.addEventListener('click', () => {
@@ -175,9 +185,10 @@ def inject_payload(html: str, payload: str) -> str:
 
 
 def make_standalone(html: str) -> str:
-    """Convert host-themed HTML into a 100% offline standalone browser HTML file."""
+    """Convert host-themed HTML into a 100% offline standalone browser HTML file
+    with Light Mode as default."""
     out = html
-    # 1. Local bundled Tailwind + darkMode:'class' + initial theme class
+    # 1. Local bundled Tailwind + darkMode:'class' + default Light Mode init + theme-color meta
     if "https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js" in out:
         out = out.replace(
             '  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>',
@@ -186,18 +197,13 @@ def make_standalone(html: str) -> str:
         )
     # 2. Inject standalone CSS custom properties for light & dark mode
     if "--background:" not in out:
-        out = out.replace(
-            """    * { box-sizing: border-box; }
-    body {
-      background: var(--background);
-      color: var(--foreground);
-      font-size: 14px;
-      line-height: 1.5;
-    }""",
+        out = re.sub(
+            r'    \* \{ box-sizing: border-box;[^\n]*\n(?:    html, body \{[^\n]*\n)?    body \{\n      background: var\(--background\);\n      color: var\(--foreground\);\n      font-size: 14px;\n      line-height: 1\.5;\n    \}',
             STANDALONE_THEME_CSS,
-            1,
+            out,
+            count=1,
         )
-    # 3. Add theme toggle button to header
+    # 3. Add compact theme toggle button to header
     if 'id="btn-theme"' not in out:
         out = out.replace(
             '        <button id="btn-legend" type="button"',
@@ -205,7 +211,7 @@ def make_standalone(html: str) -> str:
             1,
         )
     # 4. Wire up theme toggle handler
-    if "space_tamnik_tokyo_theme_v1" not in out.split("</style>", 1)[-1]:
+    if "space_tamnik_tokyo_theme_v2" not in out.split("</style>", 1)[-1]:
         out = out.replace(
             "      window.addEventListener('themechange', () => {",
             STANDALONE_THEME_BIND,
